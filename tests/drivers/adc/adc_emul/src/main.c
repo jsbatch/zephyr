@@ -1154,6 +1154,62 @@ ZTEST_USER(adc_emul, test_adc_emul_24bit_differential)
 	channel_setup(adc_dev, ADC_REF_INTERNAL, ADC_GAIN_1, ADC_1ST_CHANNEL_ID);
 }
 
+/*
+ * Test millivolt inputs on a 24-bit differential channel.  Each sample should
+ * convert back to the voltage set on the channel.  Catches unsigned scaling
+ * that doubles lower readings and makes inputs above half the reference
+ * negative after sign extension.
+ */
+ZTEST_USER(adc_emul, test_adc_emul_24bit_differential_mv)
+{
+	const struct device *adc_dev = get_adc_device();
+	const uint32_t input_mv[] = {
+		ADC_REF_INTERNAL_MV / 4U,
+		(ADC_REF_INTERNAL_MV * 3U) / 4U,
+	};
+	int32_t output_mv[ARRAY_SIZE(input_mv)];
+	const struct adc_dt_spec spec = {
+		.dev = adc_dev,
+		.channel_id = ADC_1ST_CHANNEL_ID,
+		.channel_cfg_dt_node_exists = true,
+		.channel_cfg = {
+			.gain = ADC_GAIN_1,
+			.reference = ADC_REF_INTERNAL,
+			.acquisition_time = ADC_ACQUISITION_TIME,
+			.channel_id = ADC_1ST_CHANNEL_ID,
+			.differential = 1,
+		},
+		.resolution = WIDE_RESOLUTION,
+		.vref_mv = ADC_REF_INTERNAL_MV,
+	};
+	int ret;
+
+	differential_channel_setup(adc_dev, ADC_1ST_CHANNEL_ID);
+
+	for (size_t i = 0; i < ARRAY_SIZE(input_mv); i++) {
+		zassert_ok(adc_emul_const_value_set(adc_dev, ADC_1ST_CHANNEL_ID, input_mv[i]));
+
+		ret = wide_read(adc_dev, BIT(ADC_1ST_CHANNEL_ID), WIDE_RESOLUTION,
+				sizeof(int32_t), 1);
+		zassert_ok(ret, "adc_read() failed with code %d", ret);
+
+		output_mv[i] = m_wide_buffer[0];
+		ret = adc_raw_to_millivolts_dt(&spec, &output_mv[i]);
+		zassert_ok(ret, "adc_raw_to_millivolts_dt() failed with code %d", ret);
+		TC_PRINT("input voltage: %d mV, read-back voltage: %d mV\n",
+			 (int32_t)input_mv[i], output_mv[i]);
+	}
+
+	channel_setup(adc_dev, ADC_REF_INTERNAL, ADC_GAIN_1, ADC_1ST_CHANNEL_ID);
+	zassert_true(
+		output_mv[0] >= (int32_t)input_mv[0] - MV_OUTPUT_EPS &&
+			output_mv[0] <= (int32_t)input_mv[0] + MV_OUTPUT_EPS &&
+			output_mv[1] >= (int32_t)input_mv[1] - MV_OUTPUT_EPS &&
+			output_mv[1] <= (int32_t)input_mv[1] + MV_OUTPUT_EPS,
+		"differential mV inputs %d/%d returned %d/%d mV",
+		(int32_t)input_mv[0], (int32_t)input_mv[1], output_mv[0], output_mv[1]);
+}
+
 /** @brief Test that the buffer size check uses 32-bit samples above 16 bit. */
 ZTEST_USER(adc_emul, test_adc_emul_wide_buffer_size)
 {

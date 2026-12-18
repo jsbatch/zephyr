@@ -7,15 +7,15 @@ tests:
   drivers.adc.emul:
     depends_on: adc
     platform_allow:
-      - native_sim
+      - native_sim/native
     integration_platforms:
-      - native_sim
+      - native_sim/native
   drivers.adc.emul.stream:
     depends_on: adc
     platform_allow:
-      - native_sim
+      - native_sim/native
     integration_platforms:
-      - native_sim
+      - native_sim/native
     extra_configs:
       - CONFIG_ADC_STREAM=y
       - CONFIG_TEST_USERSPACE=n
